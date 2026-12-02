@@ -166,7 +166,10 @@ def logs():
         if sessions and sessions[-1]["key"] == key:
             sessions[-1]["tasks"].append(row)
         else:
-            sessions.append({"key": key, "condition": CONDITION_LABELS[row["condition"]], "created_at": row["created_at"], "memo": row["memo"], "tasks": [row]})
+            sessions.append({"key": key, "condition": CONDITION_LABELS[row["condition"]], "color": CONDITION_COLORS[row["condition"]], "created_at": row["created_at"], "memo": row["memo"], "tasks": [row]})
+    for s in sessions:
+        done = sum(1 for t in s["tasks"] if t["done"])
+        s["rate"] = done / len(s["tasks"]) * 100
     return render_template("logs.html", sessions=sessions)
 
 @app.route('/logs/delete', methods=["POST"])
@@ -242,6 +245,7 @@ def stats():
     conn.close()
 
     all_ach = all_row[0]
+    has_any = all_ach is not None
     if all_ach is None:
         all_ach = 0
     rate_by_condition = {}
@@ -253,7 +257,7 @@ def stats():
     total = sum(count_by_condition.values())
     has_recent = total != 0
     for c in [2,1,0]:
-        achieve_rate = rate_by_condition.get(c, 0)
+        achieve_rate = rate_by_condition.get(c)
         condition_ratio = (count_by_condition.get(c,0) / total) * 100 if has_recent else 0
         rate_list.append({"label": CONDITION_LABELS[c],"rate": achieve_rate,})
         composition_list.append({"label": CONDITION_LABELS[c], "color": CONDITION_COLORS[c] , "ratio": condition_ratio})
@@ -268,7 +272,7 @@ def stats():
         pie = "conic-gradient(" + ", ".join(parts) + ")"
     else:
         pie = "conic-gradient(#e0e0e0 0% 100%)"
-    return render_template("stats.html", rate=all_ach, condition_by_rates=rate_list, composition_ratio=composition_list, pie=pie, has_recent=has_recent)
+    return render_template("stats.html", rate=all_ach, condition_by_rates=rate_list, composition_ratio=composition_list, pie=pie, has_recent=has_recent, has_any=has_any)
 
 if __name__ == "__main__":
     app.run(debug=True)
