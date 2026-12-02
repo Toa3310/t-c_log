@@ -4,31 +4,31 @@
 
 {% block content %}
     <h1>記録一覧</h1>
-    <table>
-        <tr>
-            <th>記録日時</th>
-            <th>コンディション</th>
-            <th>タスク</th>
-            <th>振り返り</th>
-            <th></th>
-        </tr>
-        {% for s in sessions %}
-        <tr>
-            <td class="nowrap">{{ s.created_at[:10] }} {{ s.created_at[11:16] }}</td>
-            <td>{{ s.condition }}</td>
-            <td>
+    {% if not sessions %}
+        <p class="empty-state">まだ記録がありません。タスクを記録すると、ここに一覧が表示されます。</p>
+    {% else %}
+    {% for s in sessions %}
+        <div class="log-card">
+            <div class="log-head">
+                <span class="log-date">{{ s.created_at[:10] }} {{ s.created_at[11:16] }}</span>
+                <span class="badge" style="background: {{ s.color }}">{{ s.condition }}</span>
+                <span class="log-rate">完了率 {{ s.rate | round | int }}%</span>
+            </div>
+            <ul class="done-list">
                 {% for task in s.tasks %}
-                    {% if task.done %}✅{% else %}(未完了){% endif %} {{ task.task_name }}<br>
+                    <li class="{% if not task.done %}muted{% endif %}">
+                        {% if task.done %}✅{% else %}・{% endif %} {{ task.task_name }}
+                    </li>
                 {% endfor %}
-            </td>
-            <td>{% if s.memo %}{{ s.memo }}{% endif %}</td>
-            <td>
-                <form action="/logs/delete" method="POST">
-                    <input type="hidden" name="created_at" value="{{ s.created_at }}">
-                    <button type="submit" class="danger">削除</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-    </table>
+            </ul>
+            {% if s.memo %}
+                <p class="log-memo">振り返り：{{ s.memo }}</p>
+            {% endif %}
+            <form action="/logs/delete" method="POST">
+                <input type="hidden" name="created_at" value="{{ s.created_at }}">
+                <button type="submit" class="danger">削除</button>
+            </form>
+        </div>
+    {% endfor %}
+    {% endif %}
 {% endblock %}

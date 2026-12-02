@@ -239,3 +239,61 @@ fieldset label {
 .done-list .muted {
     color: #999;
 }
+
+/* 記録一覧: セッションごとのカード */
+.log-card {
+    background-color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.log-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.log-date {
+    color: #65676b;
+    font-size: 0.9rem;
+}
+
+.badge {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 0.85rem;
+    padding: 2px 10px;
+    border-radius: 999px;
+}
+
+.log-rate {
+    margin-left: auto;
+    font-weight: bold;
+    font-size: 1.1rem;
+}
+
+.log-memo {
+    color: #65676b;
+    font-size: 0.9rem;
+    margin: 8px 0;
+}
+
+/* 統計: 記録が無い調子の行 */
+.graph-empty {
+    color: #65676b;
+    font-size: 0.9rem;
+}
+
+/* 記録0件・統計0件のときの案内 */
+.empty-state {
+    color: #65676b;
+    background-color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    padding: 24px 16px;
+    text-align: center;
+}

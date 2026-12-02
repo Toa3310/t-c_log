@@ -3,6 +3,9 @@
 {% block title %}Bochi | 統計情報{% endblock %}
 {% block content %}
     <h1>統計</h1>
+    {% if not has_any %}
+        <p class="empty-state">まだ記録がありません。タスクを記録すると、ここに完了率や調子の割合が表示されます。</p>
+    {% else %}
     <h2>全体の完了率:</h2>
     <div class="bar-graph-wrap">
         <div class="graph" style="width: {{ rate }}%">
@@ -12,10 +15,14 @@
     <h2>調子ごとの完了率:</h2>
     <div class="bar-graph-wrap">
         {% for item in condition_by_rates %}
-            <div class="graph" style="width: {{ item.rate }}%">
-                <span class="name">{{ item.label }}</span>
-                <span class="number">{{ item.rate | round(1) }}%</span>
-            </div>
+            {% if item.rate is none %}
+                <div class="graph-empty">{{ item.label }}：データなし</div>
+            {% else %}
+                <div class="graph" style="width: {{ item.rate }}%">
+                    <span class="name">{{ item.label }}</span>
+                    <span class="number">{{ item.rate | round(1) }}%</span>
+                </div>
+            {% endif %}
         {% endfor %}
     </div>
     <h2>直近1ヶ月の調子の割合:</h2>
@@ -34,4 +41,5 @@
             <p>直近1ヶ月の記録はまだありません。</p>
         {% endif %}
     </div>
+    {% endif %}
 {% endblock %}
