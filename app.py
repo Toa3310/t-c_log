@@ -1,7 +1,8 @@
-import sqlite3
 import os
 from datetime import date, datetime, timedelta
 
+import psycopg
+from psycopg.rows import dict_row
 from dotenv import load_dotenv
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 
@@ -9,18 +10,16 @@ load_dotenv()
 app = Flask(__name__)
 
 app.secret_key = os.environ["SECRET_KEY"]
-DB_PATH = os.environ["DB_PATH"]
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 def init_db():
     conn = get_db()
     conn.execute("""
         CREATE TABLE IF NOT EXISTS task_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             date TEXT NOT NULL,
             condition INTEGER NOT NULL,
             task_name TEXT NOT NULL,
@@ -31,12 +30,12 @@ def init_db():
     """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS task_templates (
-            id INTEGER  PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             condition INTEGER NOT NULL,
             name TEXT NOT NULL
         )
     """)
-    count = conn.execute("SELECT COUNT(*) FROM task_templates").fetchone()[0]
+    count = conn.execute("SELECT COUNT(*) AS n FROM task_templates").fetchone()["n"]
     if count == 0:
         initial_data = {
             0: ["過去問10問", "参考書1セクション", "復習10分", "単語メモ10分"],
@@ -45,10 +44,7 @@ def init_db():
         }
         for condition, names in initial_data.items():
             for name in names:
-                conn.execute("INSERT INTO task_templates (condition, name) VALUES (?, ?)", (condition, name))
-    columns = [row["name"] for row in conn.execute("PRAGMA table_info(task_logs)")]
-    if "memo" not in columns:
-        conn.execute("ALTER TABLE task_logs ADD COLUMN memo TEXT")
+                conn.execute("INSERT INTO task_templates (condition, name) VALUES (%s, %s)", (condition, name))
     conn.commit()
     conn.close()
 
@@ -60,7 +56,7 @@ def save_logs(selected_tasks, condition, memo):
     conn = get_db()
     for task in selected_tasks:
         conn.execute(
-            "INSERT INTO task_logs (date, condition, task_name, done, created_at, memo) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO task_logs (date, condition, task_name, done, created_at, memo) VALUES (%s, %s, %s, %s, %s, %s)",
             (today, condition, task["name"], int(task["done"]), now, memo)
         )
     conn.commit()
@@ -82,7 +78,7 @@ def parse_condition(value):
 
 def make_tasks(condition):
     conn = get_db()
-    rows = conn.execute("SELECT name FROM task_templates WHERE condition = ?", (condition,)).fetchall()
+    rows = conn.execute("SELECT name FROM task_templates WHERE condition = %s ORDER BY id", (condition,)).fetchall()
     conn.close()
 
     tasks = []
@@ -178,7 +174,7 @@ def delete_log():
     if not created_at:
         return redirect(url_for("logs"))
     conn = get_db()
-    conn.execute("DELETE FROM task_logs WHERE created_at = ?", (created_at,))
+    conn.execute("DELETE FROM task_logs WHERE created_at = %s", (created_at,))
     conn.commit()
     conn.close()
     return redirect(url_for("logs"))
@@ -186,7 +182,7 @@ def delete_log():
 @app.route('/templates')
 def templates():
     conn = get_db()
-    rows = conn.execute("SELECT id, condition, name FROM task_templates").fetchall()
+    rows = conn.execute("SELECT id, condition, name FROM task_templates ORDER BY id").fetchall()
     conn.close()
     groups=[]
     for condition in [2, 1, 0]:
@@ -197,10 +193,10 @@ def templates():
 @app.route('/templates/delete', methods=["POST"])
 def delete_template():
     template_id = request.form.get("id")
-    if not template_id:
+    if not template_id or not template_id.isdigit():
         return redirect(url_for("templates"))
     conn = get_db()
-    conn.execute("DELETE FROM task_templates WHERE id = ?", (template_id,))
+    conn.execute("DELETE FROM task_templates WHERE id = %s", (int(template_id),))
     conn.commit()
     conn.close()
     return redirect(url_for("templates"))
@@ -213,7 +209,7 @@ def add_template():
         flash("タスク名を入力してください。")
         return redirect(url_for("templates"))
     conn = get_db()
-    conn.execute("INSERT INTO task_templates (condition, name) VALUES (?, ?)", (condition, task_name))
+    conn.execute("INSERT INTO task_templates (condition, name) VALUES (%s, %s)", (condition, task_name))
     conn.commit()
     conn.close()
     return redirect(url_for("templates"))
@@ -222,11 +218,13 @@ def add_template():
 def edit_template():
     id = request.form.get("id")
     name = request.form.get("name", "").strip()
-    if not id or not name:
+    if not id or not id.isdigit():
+        return redirect(url_for("templates"))
+    if not name:
         flash("タスク名を入力してください。")
         return redirect(url_for("templates"))
     conn = get_db()
-    conn.execute("UPDATE task_templates SET name = ? WHERE id = ?", (name, id))
+    conn.execute("UPDATE task_templates SET name = %s WHERE id = %s", (name, int(id)))
     conn.commit()
     conn.close()
     return redirect(url_for("templates"))
@@ -239,21 +237,21 @@ def stats():
     composition_list = []
 
     conn = get_db()
-    all_row = conn.execute("SELECT AVG(done) * 100 FROM task_logs").fetchone()
-    rate_row = conn.execute("SELECT condition, AVG(done) * 100 FROM task_logs GROUP BY condition").fetchall()
-    count_rows = conn.execute("SELECT condition, COUNT(DISTINCT created_at) FROM task_logs WHERE date >= ? GROUP BY condition", (iso_day,)).fetchall()
+    all_row = conn.execute("SELECT AVG(done)::float * 100 AS rate FROM task_logs").fetchone()
+    rate_row = conn.execute("SELECT condition, AVG(done)::float * 100 AS rate FROM task_logs GROUP BY condition").fetchall()
+    count_rows = conn.execute("SELECT condition, COUNT(DISTINCT created_at) AS cnt FROM task_logs WHERE date >= %s GROUP BY condition", (iso_day,)).fetchall()
     conn.close()
 
-    all_ach = all_row[0]
+    all_ach = all_row["rate"]
     has_any = all_ach is not None
     if all_ach is None:
         all_ach = 0
     rate_by_condition = {}
     count_by_condition = {}
     for r in rate_row:
-        rate_by_condition[r[0]] = r[1]
+        rate_by_condition[r["condition"]] = r["rate"]
     for row in count_rows:
-        count_by_condition[row[0]] = row[1]
+        count_by_condition[row["condition"]] = row["cnt"]
     total = sum(count_by_condition.values())
     has_recent = total != 0
     for c in [2,1,0]:
